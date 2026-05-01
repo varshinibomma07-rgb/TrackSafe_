@@ -2,13 +2,76 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer utilities {
-  .glass {
-    @apply bg-white/70 backdrop-blur-md border border-white/20;
+@layer base {
+  body {
+    @apply bg-[#0a0f1a] text-slate-100 antialiased;
+    font-family: 'Outfit', 'Inter', sans-serif;
+    min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-image: url('https://images.unsplash.com/photo-1474487585632-70d065f08ad3?auto=format&fit=crop&q=80&w=2000');
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+    opacity: 0.15;
+    z-index: -2;
+    filter: blur(2px);
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at 50% 50%, rgba(10, 15, 26, 0.4) 0%, rgba(10, 15, 26, 0.9) 100%);
+    z-index: -1;
   }
 }
 
-body {
-  font-family: 'Inter', sans-serif;
+@layer components {
+  .glass-card {
+    @apply bg-[#111827]/80 backdrop-blur-xl border border-slate-800/50 shadow-2xl;
+  }
+  
+  .glass-navbar {
+    @apply bg-[#0a0f1a]/80 backdrop-blur-lg border-b border-slate-800/50 sticky top-0 z-50;
+  }
+
+  .btn-primary {
+    @apply px-4 py-2 bg-gradient-to-r from-orange-500 to-amber-500 text-black font-bold rounded-lg 
+           hover:from-orange-600 hover:to-amber-600 transition-all shadow-lg active:scale-95;
+  }
+
+  .btn-secondary {
+    @apply px-4 py-2 bg-slate-800 text-white font-medium rounded-lg border border-slate-700
+           hover:bg-slate-700 transition-all active:scale-95;
+  }
+
+  .input-field {
+    @apply w-full px-4 py-3 rounded-xl border border-slate-700 bg-[#0f172a] text-white 
+           focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none transition-all placeholder-slate-500;
+  }
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
   @apply bg-[#0a0f1a];
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  @apply bg-slate-700 rounded-full hover:bg-slate-600;
 }

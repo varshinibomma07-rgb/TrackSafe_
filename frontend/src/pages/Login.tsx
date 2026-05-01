@@ -71,11 +71,17 @@ const Login = () => {
             </button>
           </form>
         </div>
-        <div className="px-8 pb-8 text-center">
+        <div className="px-8 pb-8 text-center space-y-3">
           <p className="text-sm text-slate-400">
             Don't have an account?{' '}
             <Link to="/register" className="font-semibold text-orange-500 hover:text-orange-400 transition-colors">Sign up here</Link>
           </p>
+          <div className="pt-4 border-t border-slate-800">
+              <p className="text-sm text-slate-400">
+                Witnessed a defect?{' '}
+                <Link to="/upload" className="font-semibold text-emerald-500 hover:text-emerald-400 transition-colors">Report Issue Anonymously</Link>
+              </p>
+          </div>
         </div>
       </div>
     </div>

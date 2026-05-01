@@ -5,6 +5,7 @@ import path from 'path';
 import connectDB from './config/db';
 import authRoutes from './routes/auth';
 import complaintRoutes from './routes/complaints';
+import usersRoutes from './routes/users';
 import fs from 'fs';
 
 dotenv.config();
@@ -35,6 +36,7 @@ app.use('/uploads', express.static(path.join(__dirname, '../../uploads')));
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/complaints', complaintRoutes);
+app.use('/api/users', usersRoutes);
 
 const PORT = process.env.PORT || 5000;
 

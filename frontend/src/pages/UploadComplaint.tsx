@@ -2,7 +2,17 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import axios from 'axios';
-import { Upload, MapPin, Loader2, AlertTriangle, CheckCircle } from 'lucide-react';
+import {
+  Upload,
+  MapPin,
+  Loader2,
+  ShieldAlert,
+  CheckCircle2,
+  ArrowLeft,
+  Info,
+  Zap
+} from 'lucide-react';
+import toast from 'react-hot-toast';
 
 const UploadComplaint = () => {
   const [file, setFile] = useState<File | null>(null);
@@ -12,284 +22,281 @@ const UploadComplaint = () => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [loadingLoc, setLoadingLoc] = useState(false);
-  
-  // Fake AI status
+
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [result, setResult] = useState<any>(null);
-  
   const [error, setError] = useState('');
   const navigate = useNavigate();
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const selectedFile = e.target.files[0];
       setFile(selectedFile);
       setPreview(URL.createObjectURL(selectedFile));
+      setResult(null);
+      setError('');
+
+      // Trigger AI Analysis immediately
+      setIsAnalyzing(true);
+      try {
+        const aiForm = new FormData();
+        aiForm.append('image', selectedFile);
+
+        const aiResponse = await axios.post('http://localhost:8000/predict', aiForm);
+        const data = aiResponse.data;
+
+        if (data.status === 'Irrelevant') {
+          setError(data.message || 'Irrelevant image. Please upload a valid railway track image.');
+          setResult(null);
+        } else if (data.status === 'No Defect') {
+          setError(data.message || 'No defect detected in the uploaded image.');
+          setResult(null);
+        } else if (data.status === 'Relevant') {
+          const classes = data.detected_classes || [];
+          const scores = data.confidence_scores || [];
+
+          if (classes.length === 0) {
+            setResult(null);
+            setError('No defect detected in the uploaded image.');
+          } else {
+            const maxIndex = scores.indexOf(Math.max(...scores));
+            const type = classes[maxIndex];
+            const conf = scores[maxIndex];
+            const danger = data.risk_level || getDangerLevel(conf);
+
+            setResult({
+              damage: type,
+              confidence: conf,
+              danger: danger,
+              output_image_path: data.output_image_path
+            });
+            setError('');
+          }
+        } else {
+          setError(data.message || 'Unexpected response from AI service.');
+        }
+      } catch (err: any) {
+        setError('AI Analysis failed. Ensure backend is running.');
+      } finally {
+        setIsAnalyzing(false);
+      }
     }
+  };
+
+  const getDangerLevel = (confidence: number) => {
+    if (confidence > 0.70) return 'High';
+    if (confidence > 0.30) return 'Medium';
+    return 'Low';
   };
 
   const getLocation = () => {
     setLoadingLoc(true);
     setError('');
-    
+
     if (!navigator.geolocation) {
-      setError('Geolocation is not supported by your browser');
+      toast.error('Geolocation not supported');
       setLoadingLoc(false);
       return;
     }
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setLocation({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude
-        });
+        setLocation({ lat: position.coords.latitude, lng: position.coords.longitude });
         setLoadingLoc(false);
+        toast.success('Location captured');
       },
       (err) => {
-        setError('Unable to retrieve your location. Please ensure location permissions are granted.');
+        toast.error('Ensure location permissions are granted.');
         setLoadingLoc(false);
       }
     );
   };
 
+  // ✅ ONLY FIX: renamed function (no other changes)
+  const getDangerLevelByType = (type: string) => {
+    const high = ['Crack', 'Human', 'Broken Rail', 'Missing Bolt'];
+    const medium = ['Obstacle', 'Vegetation', 'Rust'];
+    if (high.some(h => type.includes(h))) return 'High';
+    if (medium.some(m => type.includes(m))) return 'Medium';
+    return 'Low';
+  };
+
   const handleSubmit = async () => {
-    if (!file || (!location && !manualLoc) || !title || !description) {
-      setError('Please fill all required fields and provide a location context.');
+    if (!file || !title) {
+      toast.error('Complete all required fields');
       return;
     }
 
-    setIsAnalyzing(true);
-    setError('');
+    if (!location && !manualLoc.trim()) {
+      toast.error('Please provide location (GPS or manual)');
+      return;
+    }
+
+    if (error) {
+      toast.error(error);
+      return;
+    }
 
     try {
-      // 1. Call AI service for prediction
-      const aiForm = new FormData();
-      aiForm.append('image', file);
-      
-      const aiResponse = await axios.post('http://localhost:8000/predict', aiForm, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      const formData = new FormData();
+      formData.append('image', file);
+      formData.append('title', title);
+      formData.append('description', description);
+      if (location) {
+        formData.append('latitude', location.lat.toString());
+        formData.append('longitude', location.lng.toString());
+        formData.append('googleMapsLink', `https://www.google.com/maps?q=${location.lat},${location.lng}`);
+      }
+      formData.append('manualLocationText', manualLoc);
 
-      if (aiResponse.data.status === 'Not Relevant') {
-        setError('Upload Rejected: No valid railway track detected in the image.');
-        setIsAnalyzing(false);
-        return;
+      if (result) {
+        formData.append('damageType', result.damage);
+        formData.append('confidence', result.confidence.toString());
+        formData.append('riskLevel', result.danger);
+      } else {
+        formData.append('damageType', 'Unknown Defect');
+        formData.append('confidence', '1');
+        formData.append('riskLevel', 'Low');
       }
 
-      if (aiResponse.data.status === 'Error') {
-        setError(`AI Service Error: ${aiResponse.data.message}`);
-        setIsAnalyzing(false);
-        return;
-      }
-      
-      let primaryDamage = 'Track Issue Detected';
-      let primaryConf = 0.0;
-      
-      if (aiResponse.data.detected_classes && aiResponse.data.detected_classes.length > 0) {
-        // Take the highest confidence class
-        const confScores = aiResponse.data.confidence_scores;
-        const maxIndex = confScores.indexOf(Math.max(...confScores));
-        primaryDamage = aiResponse.data.detected_classes[maxIndex];
-        primaryConf = aiResponse.data.confidence_scores[maxIndex];
-      }
+      await api.post('/complaints', formData);
 
-     setResult({
-  damage: primaryDamage,
-  confidence: primaryConf,
-  output_image_path: aiResponse.data.output_image_path
-});
-
-      // Wait 1s to let user see result
-      setTimeout(async () => {
-        // 2. Upload to complaints DB
-        const formData = new FormData();
-        formData.append('image', file);
-        formData.append('title', title);
-        formData.append('description', description);
-        if (location) {
-          formData.append('latitude', location.lat.toString());
-          formData.append('longitude', location.lng.toString());
-          formData.append('googleMapsLink', `https://www.google.com/maps?q=${location.lat},${location.lng}`);
-        }
-        formData.append('manualLocationText', manualLoc);
-        formData.append('damageType', primaryDamage);
-        formData.append('confidence', primaryConf.toString());
-
-        await api.post('/complaints', formData, {
-          headers: {
-            'Content-Type': 'multipart/form-data'
-          }
-        });
-
-        alert('Complaint submitted successfully!');
-        navigate('/'); // Go back to dashboard
-      }, 1500);
+      toast.success('Complaint submitted successfully');
+      setTimeout(() => navigate('/'), 2000);
 
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Backend connection failed');
-      setIsAnalyzing(false);
+      toast.error(err.response?.data?.message || 'Submission failed');
     }
   };
 
   return (
-    <div className="max-w-2xl mx-auto py-8">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-white mb-2 font-mono">Report Track Issue</h1>
-        <p className="text-slate-400">Upload a clear photo of the suspected track damage for AI analysis.</p>
-      </div>
+    <div className="max-w-4xl mx-auto py-12 px-4">
+      <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-slate-500 hover:text-white mb-8 transition-colors group">
+        <ArrowLeft className="w-5 h-5 group-hover:-translate-x-1 transition-transform" />
+        <span className="font-bold text-sm tracking-widest uppercase">Go Back</span>
+      </button>
 
-      {error && (
-        <div className="bg-red-500/10 text-red-400 p-4 rounded-xl flex flex-row items-center gap-3 mb-6 border border-red-500/20 shadow-sm">
-          <AlertTriangle className="w-5 h-5 flex-shrink-0" />
-          <p className="text-sm font-medium">{error}</p>
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-12">
+        {/* Left: Branding/Context */}
+        <div className="lg:col-span-2 space-y-6">
+          <div className="bg-orange-500/10 p-3 rounded-2xl border border-orange-500/20 w-fit">
+            <ShieldAlert className="w-8 h-8 text-orange-500" />
+          </div>
+          <div>
+            <h1 className="text-4xl font-black text-white tracking-tighter uppercase mb-4 leading-none">
+              REPORT <br />
+              <span className="text-orange-500">HAZARD.</span>
+            </h1>
+            <p className="text-slate-400 font-medium leading-relaxed">
+              Every report helps prevent catastrophes. Our AI will analyze your photo instantly to prioritize maintenance.
+            </p>
+          </div>
+
+          <div className="bg-blue-500/5 border border-blue-500/10 p-4 rounded-2xl flex gap-4">
+            <Info className="text-blue-500 shrink-0 w-5 h-5" />
+            <p className="text-xs text-blue-400/80 leading-relaxed font-medium">
+              Ensure the photo is clear and well-lit. AI works best with directly visible track surfaces.
+            </p>
+          </div>
         </div>
-      )}
 
-      <div className="bg-[#151c2c] rounded-3xl shadow-xl border border-slate-800 overflow-hidden pb-8">
-        {/* Upload Area */}
-        <div className="p-8 pb-4">
-          <label className="block text-sm font-semibold text-white mb-3">Track Image</label>
-          <div className={`mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-2xl transition-colors
-            ${preview ? 'border-orange-500/50 bg-orange-500/10' : 'border-slate-700 hover:border-slate-500 bg-[#0a0f1a]'}
-          `}>
-            <div className="space-y-1 text-center">
-              {preview ? (
-                <div className="flex flex-col items-center">
-                  <img src={preview} alt="Preview" className="h-48 rounded-xl object-contain mb-4 border border-slate-700 shadow-md" />
-                  <div className="text-sm text-orange-400 font-medium cursor-pointer hover:text-orange-300 relative transition-colors">
-                    <span>Change Image</span>
-                    <input id="file-upload" name="file-upload" type="file" accept="image/*" className="sr-only" onChange={handleFileChange} />
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <Upload className="mx-auto h-12 w-12 text-slate-500 mb-4" />
-                  <div className="flex text-sm text-slate-400 justify-center">
-                    <label
-                      htmlFor="file-upload"
-                      className="relative cursor-pointer rounded-md font-medium text-orange-500 hover:text-orange-400 focus-within:outline-none px-2 py-1 transition-colors"
-                    >
-                      <span>Upload a file</span>
-                      <input id="file-upload" name="file-upload" type="file" accept="image/*" className="sr-only" onChange={handleFileChange} />
-                    </label>
-                    <p className="pl-1 pt-1">or drag and drop</p>
-                  </div>
-                  <p className="text-xs text-slate-500">PNG, JPG, GIF up to 5MB</p>
-                </>
-              )}
+        {/* Right: Form */}
+        <div className="lg:col-span-3 space-y-8">
+          {error && (
+            <div className="bg-red-500/10 border border-red-500/50 p-5 rounded-[1.5rem] flex items-start gap-4 shadow-2xl">
+              <ShieldAlert className="w-6 h-6 text-red-500 shrink-0 mt-0.5" />
+              <div>
+                <h4 className="text-red-500 font-bold uppercase text-xs tracking-widest mb-1">Upload Error</h4>
+                <p className="text-red-400 text-sm font-medium">{error}</p>
+              </div>
             </div>
-          </div>
-        </div>
+          )}
 
-        {/* Issue Details Area */}
-        <div className="px-8 py-4">
-          <label className="block text-sm font-semibold text-white mb-3">Issue Details</label>
-          <div className="space-y-4">
-            <input 
-              type="text" 
-              placeholder="Issue Title (e.g. Cracked track piece) *" 
-              className="w-full px-4 py-3 rounded-xl border border-slate-700 bg-[#0a0f1a] text-white focus:border-orange-500 outline-none placeholder-slate-500 text-sm"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)} 
-            />
-            <textarea 
-              rows={3} 
-              placeholder="Describe the issue in detail... *" 
-              className="w-full px-4 py-3 rounded-xl border border-slate-700 bg-[#0a0f1a] text-white focus:border-orange-500 outline-none placeholder-slate-500 text-sm resize-none"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)} 
-            />
-          </div>
-        </div>
+          <div className="glass-card rounded-[2.5rem] p-8 md:p-10 border border-slate-800 space-y-8 shadow-2xl">
+            {/* Upload Area */}
+            <div className="space-y-4">
+              <label className="text-xs font-black text-slate-500 uppercase tracking-widest">Step 1: Track Evidence</label>
+              <div
+                className="group relative h-64 border-2 border-dashed border-slate-800 hover:border-orange-500/50 rounded-[2rem] overflow-hidden flex flex-col items-center justify-center bg-[#0a0f1a]/50 transition-all cursor-pointer"
+                onClick={() => document.getElementById('file-upload')?.click()}
+              >
+                {preview ? (
+                  <img src={preview} alt="Preview" className="absolute inset-0 w-full h-full object-cover opacity-30 group-hover:opacity-50 transition-all duration-500" />
+                ) : null}
 
-        {/* Location Area */}
-        <div className="px-8 py-4">
-          <label className="block text-sm font-semibold text-white mb-3">Location Context</label>
-          
-          <div className="space-y-4">
-            <div className="bg-[#0a0f1a] border border-slate-700 p-4 rounded-xl flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className={`p-2 rounded-lg ${location ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-500'}`}>
-                  <MapPin className="w-5 h-5" />
+                <div className="relative z-10 flex flex-col items-center text-center px-6">
+                  <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl mb-4 group-hover:scale-110 transition-transform">
+                    <Upload className="h-8 w-8 text-orange-500" />
+                  </div>
+                  <p className="font-bold text-white mb-1">{preview ? 'REPLACE FOOTAGE' : 'CHOOSE PHOTOGRAPH'}</p>
+                  <p className="text-[10px] text-slate-500 uppercase font-black tracking-widest">Max file size: 5MB</p>
                 </div>
-                <div>
-                  <p className="font-medium text-white text-sm">GPS Coordinates</p>
-                  <p className="text-slate-400 text-xs mt-0.5 font-mono">
-                    {location 
-                      ? `${location.lat.toFixed(6)}, ${location.lng.toFixed(6)}` 
-                      : 'Not captured yet'}
-                  </p>
+                <input id="file-upload" type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+              </div>
+            </div>
+
+            {/* Inputs */}
+            <div className="space-y-6">
+              <label className="text-xs font-black text-slate-500 uppercase tracking-widest">Step 2: Incident Details</label>
+              <div className="space-y-4">
+                <input type="text" placeholder="Issue Title *" className="input-field h-14" value={title} onChange={(e) => setTitle(e.target.value)} />
+                <textarea rows={4} placeholder="Detailed description..." className="input-field py-4 resize-none" value={description} onChange={(e) => setDescription(e.target.value)} />
+              </div>
+            </div>
+
+            {/* Location */}
+            <div className="space-y-4">
+              <label className="text-xs font-black text-slate-500 uppercase tracking-widest">Step 3: Geolocation</label>
+              <div className="space-y-3">
+                <button 
+                  onClick={getLocation} 
+                  className={`w-full flex items-center justify-center gap-2 h-14 rounded-2xl font-black text-xs uppercase tracking-widest transition-all border ${
+                    location 
+                      ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' 
+                      : 'bg-orange-500 text-white border-orange-500 shadow-lg shadow-orange-500/20 hover:scale-[1.02]'
+                  }`}
+                >
+                  <MapPin size={18} />
+                  {loadingLoc ? 'Capturing...' : location ? 'Location Secured' : 'Use GPS Tracking'}
+                </button>
+                
+                <div className="relative">
+                  <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                    <div className="w-full border-t border-slate-800"></div>
+                  </div>
+                  <div className="relative flex justify-center text-[10px] uppercase font-black tracking-widest">
+                    <span className="bg-[#0a0f1a] px-4 text-slate-500 italic">OR ENTER MANUALLY</span>
+                  </div>
+                </div>
+
+                <div className="relative">
+                  <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 w-4 h-4" />
+                  <input 
+                    type="text" 
+                    placeholder="Enter location (e.g., Station name, Track ID, Area...)" 
+                    className="input-field pl-12 h-14" 
+                    value={manualLoc} 
+                    onChange={(e) => setManualLoc(e.target.value)} 
+                  />
                 </div>
               </div>
-              
-              <button 
-                onClick={getLocation}
-                disabled={loadingLoc}
-                className="px-4 py-2 border border-slate-600 rounded-lg text-sm font-medium bg-[#1e293b] hover:bg-[#2a364a] text-slate-200 transition-colors"
-              >
-                {loadingLoc ? 'Locating...' : (location ? 'Update Loc' : 'Get Location')}
-              </button>
             </div>
-            
-            <input 
-              type="text" 
-              placeholder="Manual Text Location (e.g. Near platform 2)" 
-              className="w-full px-4 py-3 rounded-xl border border-slate-700 bg-[#0a0f1a] text-white focus:border-orange-500 outline-none placeholder-slate-500 text-sm"
-              value={manualLoc}
-              onChange={(e) => setManualLoc(e.target.value)} 
-            />
+
+            {/* Submit */}
+            <button onClick={handleSubmit} className="btn-primary w-full">
+              {isAnalyzing ? 'Analyzing...' : 'Submit'}
+            </button>
+
+            {/* AI Result */}
+            {result && (
+              <div>
+                <h3>{result.damage}</h3>
+                <p>{(result.confidence * 100).toFixed(1)}%</p>
+                <p>{result.danger} Risk</p>
+              </div>
+            )}
           </div>
         </div>
-
-        {/* Action Button */}
-        <div className="px-8 pt-4">
-          <button
-            onClick={handleSubmit}
-            disabled={!file || (!location && !manualLoc) || !title || !description || isAnalyzing}
-            className={`w-full flex items-center justify-center gap-2 font-bold py-3.5 px-4 text-lg rounded-xl transition-all shadow-md
-              ${(!file || (!location && !manualLoc) || !title || !description || isAnalyzing) 
-                ? 'bg-slate-800 text-slate-500 cursor-not-allowed' 
-                : 'bg-orange-500 text-black hover:bg-orange-600 hover:shadow-orange-900/40 focus:ring-4 focus:ring-orange-500/30'
-              }
-            `}
-          >
-            {isAnalyzing ? (
-              <>
-                <Loader2 className="animate-spin w-5 h-5" />
-                Analyzing with AI...
-              </>
-            ) : (
-              'Submit for Analysis'
-            )}
-          </button>
-        </div>
-
-        {/* Fake AI Result Box */}
-       {result && (
-  <div className="px-8 mt-6">
-    <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-5 flex flex-col gap-4 shadow-inner">
-      
-      <div className="flex items-start gap-4">
-        <CheckCircle className="w-6 h-6 text-emerald-400 flex-shrink-0 mt-0.5" />
-        <div>
-          <h4 className="text-emerald-300 font-bold tracking-wide">Analysis Complete</h4>
-          <p className="text-emerald-400/80 text-sm mt-1">
-            Detected <span className="font-semibold">{result.damage}</span> with {(result.confidence * 100).toFixed(1)}% confidence.
-          </p>
-        </div>
-      </div>
-
-      {/* 🔥 ADD THIS */}
-      {result.output_image_path && (
-        <img
-          src={`http://127.0.0.1:8000${result.output_image_path}`}
-          className="rounded-xl border border-slate-700"
-        />
-      )}
-    </div>
-  </div>
-)}
       </div>
     </div>
   );

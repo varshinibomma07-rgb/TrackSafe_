@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Train, LogOut, User, Menu, X } from 'lucide-react';
+import { Train, LogOut, User, Menu, X, PlusCircle } from 'lucide-react';
 import { useState } from 'react';
 
 const Navbar = () => {
@@ -14,48 +14,42 @@ const Navbar = () => {
   };
 
   return (
-    <nav className="bg-[#151c2c] shadow-lg border-b border-slate-800 sticky top-0 z-50">
+    <nav className="glass-navbar">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16">
-          <div className="flex">
-            <Link to="/" className="flex-shrink-0 flex items-center gap-2">
-              <Train className="h-8 w-8 text-orange-500" />
-              <span className="font-bold text-xl tracking-tight text-white font-mono">RailGuard AI</span>
+        <div className="flex justify-between h-20">
+          <div className="flex items-center">
+            <Link to="/" className="flex-shrink-0 flex items-center gap-3 group">
+              <div className="bg-orange-500/10 p-2 rounded-xl border border-orange-500/20 group-hover:border-orange-500/50 transition-all">
+                <Train className="h-7 w-7 text-orange-500" />
+              </div>
+              <span className="font-bold text-2xl tracking-tighter text-white font-mono">
+                TRACK<span className="text-orange-500">SAFE</span>
+              </span>
             </Link>
           </div>
 
           {/* Desktop Menu */}
-          <div className="hidden sm:flex sm:items-center sm:space-x-4">
+          <div className="hidden sm:flex sm:items-center sm:space-x-6">
+
             {user ? (
-              <>
-                <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-[#0a0f1a] border border-slate-800 text-sm font-medium text-slate-300">
-                  <User className="h-4 w-4 text-orange-500" />
-                  <span>{user.name} ({user.role})</span>
+              <div className="flex items-center gap-4 pl-4 border-l border-slate-800">
+                <div className="flex flex-col items-end">
+                  <span className="text-sm font-bold text-white leading-none">{user.name}</span>
+                  <span className="text-[10px] text-orange-500 uppercase font-bold tracking-widest">{user.role}</span>
                 </div>
-                {user.role === 'repairer' && (
-                  <Link to="/upload" className="text-slate-300 hover:text-orange-500 px-3 py-2 rounded-md font-medium text-sm transition-colors">
-                    Upload Scan
-                  </Link>
-                )}
-                {user.role === 'admin' && (
-                  <Link to="/upload" className="text-slate-300 hover:text-orange-500 px-3 py-2 rounded-md font-medium text-sm transition-colors">
-                    Upload Scan
-                  </Link>
-                )}
                 <button
                   onClick={handleLogout}
-                  className="flex items-center gap-2 px-4 py-2 border border-transparent text-sm font-bold rounded-lg text-black bg-orange-500 hover:bg-orange-600 shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500/50"
+                  className="p-2.5 rounded-xl border border-slate-800 hover:bg-slate-800 text-slate-400 hover:text-white transition-all"
+                  title="Logout"
                 >
-                  <LogOut className="h-4 w-4" />
-                  Logout
+                  <LogOut className="h-5 w-5" />
                 </button>
-              </>
+              </div>
             ) : (
-              <>
-                <Link to="/login" className="text-slate-300 hover:text-orange-500 px-3 py-2 font-medium text-sm transition-colors">Login</Link>
-                <Link to="/register" className="text-slate-300 hover:text-orange-500 px-3 py-2 font-medium text-sm transition-colors">Register</Link>
-                <Link to="/raise-query" className="px-4 py-2 border border-transparent text-sm font-bold rounded-lg text-black bg-orange-500 hover:bg-orange-600 shadow-sm transition-all">Raise Query</Link>
-              </>
+              <div className="flex items-center gap-2">
+                <Link to="/login" className="px-5 py-2.5 text-slate-300 hover:text-white font-semibold transition-colors">Login</Link>
+                <Link to="/register" className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-xl border border-slate-700 transition-all">Register</Link>
+              </div>
             )}
           </div>
 
@@ -82,14 +76,12 @@ const Navbar = () => {
                   <p className="text-sm font-medium text-white">{user.name}</p>
                   <p className="text-sm text-orange-500 capitalize">{user.role}</p>
                 </div>
-                <Link to="/upload" className="block px-4 py-2 text-base font-medium text-slate-300 hover:text-orange-500 hover:bg-slate-800">Upload Scan</Link>
-                <button onClick={handleLogout} className="block w-full text-left px-4 py-2 text-base font-medium text-red-500 hover:bg-slate-800">Logout</button>
+                <button onClick={handleLogout} className="block w-full text-left px-4 py-2 text-base font-medium text-red-500 hover:bg-slate-800 border-t border-slate-800">Logout</button>
               </>
             ) : (
               <>
                 <Link to="/login" className="block px-4 py-2 text-base font-medium text-slate-300 hover:text-orange-500 hover:bg-slate-800">Login</Link>
                 <Link to="/register" className="block px-4 py-2 text-base font-medium text-slate-300 hover:text-orange-500 hover:bg-slate-800">Register</Link>
-                <Link to="/raise-query" className="block px-4 py-2 text-base font-medium text-orange-500 hover:bg-slate-800 border-t border-slate-800">Raise Query</Link>
               </>
             )}
           </div>

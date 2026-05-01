@@ -7,8 +7,10 @@ export interface IComplaint extends Document {
   title?: string;
   description?: string;
   imageUrl: string;
+  imageHash?: string;
   damageType?: string; // Optional for public
   confidence?: number; // Optional for public
+  riskLevel?: string;
   currentLocation: {
     latitude: number;
     longitude: number;
@@ -17,7 +19,10 @@ export interface IComplaint extends Document {
   manualLocationText?: string;
   status: string;
   submittedBy?: string;
+  submittedByUserId?: mongoose.Types.ObjectId;
   assignedRepairer?: mongoose.Types.ObjectId;
+  repairProofUrl?: string;
+  acceptedAt?: Date;
 }
 
 const ComplaintSchema: Schema = new Schema({
@@ -27,8 +32,10 @@ const ComplaintSchema: Schema = new Schema({
   title: { type: String },
   description: { type: String },
   imageUrl: { type: String, required: true },
+  imageHash: { type: String },
   damageType: { type: String, default: 'Unknown' },
   confidence: { type: Number, default: 0.0 },
+  riskLevel: { type: String },
   currentLocation: {
     latitude: { type: Number },
     longitude: { type: Number },
@@ -37,11 +44,14 @@ const ComplaintSchema: Schema = new Schema({
   manualLocationText: { type: String },
   status: {
     type: String,
-    enum: ['Pending', 'Accepted', 'Assigned', 'Repair Started', 'Repaired'],
-    default: 'Pending'
+    enum: ['pending', 'accepted', 'in_progress', 'completed'],
+    default: 'pending'
   },
   submittedBy: { type: String, default: 'Public User' },
-  assignedRepairer: { type: Schema.Types.ObjectId, ref: 'User' }
+  submittedByUserId: { type: Schema.Types.ObjectId, ref: 'User' },
+  assignedRepairer: { type: Schema.Types.ObjectId, ref: 'User' },
+  repairProofUrl: { type: String },
+  acceptedAt: { type: Date }
 }, {
   timestamps: true
 });

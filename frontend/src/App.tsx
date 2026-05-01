@@ -3,6 +3,7 @@ import Navbar from './components/Navbar';
 import Auth from './pages/Auth';
 import AdminDashboard from './pages/AdminDashboard';
 import RepairerDashboard from './pages/RepairerDashboard';
+import RepairerManagement from './pages/RepairerManagement';
 import UploadComplaint from './pages/UploadComplaint';
 import { useAuth } from './context/AuthContext';
 
@@ -25,44 +26,43 @@ function App() {
 
   return (
     <Router>
-      <div className="min-h-screen flex flex-col">
+      <div className="min-h-screen flex flex-col bg-transparent">
         <Navbar />
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <main className="flex-1 w-full">
           <Routes>
-            {/* Public/Guest Routes */}
             <Route path="/login" element={!user ? <Auth /> : <Navigate to="/" />} />
             <Route path="/register" element={!user ? <Auth /> : <Navigate to="/" />} />
-            <Route path="/raise-query" element={!user ? <Auth /> : <Navigate to="/" />} />
+            <Route path="/raise-query" element={<Navigate to="/upload" />} />
 
-            {/* Default Route based on role */}
             <Route path="/" element={
               user ? (
-                user.role === 'admin' ? <Navigate to="/admin" /> : <Navigate to="/repairer" />
+                user.role === 'admin' ? <Navigate to="/admin" /> : 
+                user.role === 'repairer' ? <Navigate to="/repairer" /> :
+                <Navigate to="/upload" />
               ) : (
                 <Navigate to="/login" />
               )
             } />
 
-            {/* Admin Routes */}
-            <Route path="/admin" element={
+            <Route path="/admin/repairers" element={
+              <ProtectedRoute role="admin">
+                <RepairerManagement />
+              </ProtectedRoute>
+            } />
+
+            <Route path="/admin/*" element={
               <ProtectedRoute role="admin">
                 <AdminDashboard />
               </ProtectedRoute>
             } />
 
-            {/* Repairer Routes */}
-            <Route path="/repairer" element={
+            <Route path="/repairer/*" element={
               <ProtectedRoute role="repairer">
                 <RepairerDashboard />
               </ProtectedRoute>
             } />
 
-            {/* Upload Complaint */}
-            <Route path="/upload" element={
-              <ProtectedRoute>
-                <UploadComplaint />
-              </ProtectedRoute>
-            } />
+            <Route path="/upload" element={<UploadComplaint />} />
           </Routes>
         </main>
       </div>

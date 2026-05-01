@@ -26,19 +26,19 @@ os.makedirs(INPUT_DIR, exist_ok=True)
 # Mount the outputs directory so the frontend can access the images via URL
 app.mount("/outputs", StaticFiles(directory=OUTPUT_DIR), name="outputs")
 
-# Load Models
+# Load Models - Using absolute paths as requested
 try:
     relevance_model = YOLO("C:/Users/BOMMA VARSHINI/Downloads/besttt.pt")
-    print("Relevance model loaded successfully.")
+    print("Relevance model loaded successfully from Downloads.")
 except Exception as e:
-    print(f"Warning: Failed to load relevance.pt: {e}")
+    print(f"Warning: Failed to load relevance model: {e}")
     relevance_model = None
 
 try:
     defect_model = YOLO("C:/Users/BOMMA VARSHINI/Downloads/best.pt")
-    print("Defect model loaded successfully.")
+    print("Defect model loaded successfully from Downloads.")
 except Exception as e:
-    print(f"Warning: Failed to load defect.pt: {e}")
+    print(f"Warning: Failed to load defect model: {e}")
     defect_model = None
 
 @app.post("/predict")
@@ -62,24 +62,34 @@ def predict_image(image: UploadFile = File(...)):
     with open(input_path, "wb") as buffer:
         shutil.copyfileobj(image.file, buffer)
         
-    # 2. Run Relevance Model
-    # Assuming the relevance model outputs at least 1 box if the image is a valid track
+    # 2. Run Relevance Model (besttt.pt)
+    # Check if the image contains railway tracks
     rel_results = relevance_model(input_path)
     
-    # Check if the model detected the relevant class (track)
+    # If no detections in relevance model, mark as irrelevant
     if len(rel_results[0].boxes) == 0:
-        return {"status": "Not Relevant"}
+        return {
+            "status": "Irrelevant",
+            "message": "Irrelevant image. Please upload a valid railway track image."
+        }
 
-    # 3. If Relevant, run Defect Model
+    # 3. If Relevant, run Defect Detection Model (best.pt)
     def_results = defect_model(input_path)
     res = def_results[0]
     
-    # 4. Save the output image with YOLO's built-in save (.save() writes to the filename provided)
+    # Check if any defects were detected
+    if len(res.boxes) == 0:
+        return {
+            "status": "No Defect",
+            "message": "No defect detected in the uploaded image."
+        }
+
+    # 4. Save the output image with YOLO detections visualized
     output_filename = f"{unique_id}_output{file_ext}"
     output_path = os.path.join(OUTPUT_DIR, output_filename)
     res.save(filename=output_path)
     
-    # 5. Extract Classes and Confidence
+    # 5. Extract Classes, Confidence, and Calculate Risk Level
     detected_classes = []
     confidence_scores = []
     
@@ -91,12 +101,24 @@ def predict_image(image: UploadFile = File(...)):
         detected_classes.append(class_name)
         confidence_scores.append(conf)
         
+    # Determine the primary defect (highest confidence) for risk assessment
+    max_conf = max(confidence_scores) if confidence_scores else 0
+    
+    # User's Risk Rules: 0-30%: low, 31-70: medium, 71-100: high
+    risk_level = "Low"
+    if max_conf > 0.70:
+        risk_level = "High"
+    elif max_conf > 0.30:
+        risk_level = "Medium"
+        
     return {
         "status": "Relevant",
         "detected_classes": detected_classes,
         "confidence_scores": confidence_scores,
+        "risk_level": risk_level,
         "output_image_path": f"/outputs/{output_filename}"
     }
+
 
 if __name__ == "__main__":
     import uvicorn
